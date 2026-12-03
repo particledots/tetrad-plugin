@@ -204,7 +204,7 @@ jobs:
           cp auval.log Tetrad-macOS/auval.log 2>/dev/null || true
           cp pluginval-AU.log pluginval-VST3.log Tetrad-macOS/ 2>/dev/null || true
           cat > Tetrad-macOS/INSTALL.txt <<'TXT'
-          TETRAD 0.2.1: install and set up
+          TETRAD 0.3.0: install and set up
 
           INSTALL (once per Mac)
           1. Unzip.

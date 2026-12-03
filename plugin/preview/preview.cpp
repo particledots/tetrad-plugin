@@ -160,9 +160,170 @@ namespace
     }
 }
 
+// Dumps every control of the plugin as text (order, id, name, range, default, steps, menu texts), for the control list
+// check: the restyle must leave this list exactly as 0.2.1 had it.
+static juce::String controlListText()
+{
+    TetradProcessor proc;
+    juce::String t;
+    int i = 0;
+    for (auto* x : proc.getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (x))
+        {
+            t << i++ << "|" << r->paramID << "|" << r->getName (100) << "|" << r->getNormalisableRange().start << ".." << r->getNormalisableRange().end
+              << "|def " << r->convertFrom0to1 (r->getDefaultValue()) << "|steps " << r->getNumSteps() << "|";
+            for (int k = 0; k < r->getNumSteps() && k < 40; ++k) t << r->getText ((float) k / (float) juce::jmax (1, r->getNumSteps() - 1), 100) << ",";
+            t << "|" << r->getVersionHint() << "\n";
+        }
+    t << "codes: Pdot Ttrd; count " << i << "\n";
+    return t;
+}
+
+// ---- The restyle (0.3.0): the control list as 0.2.1, the title and every text fit, the drawing cost ----------------------
+static void restyleChecks (const juce::File& outDir)
+{
+    using namespace TetradStyle;
+    juce::ignoreUnused (outDir);
+
+    // 1. The control list (order, ids, names, ranges, defaults, menus) and the codes are exactly 0.2.1's.
+    {
+        const juce::File golden (juce::String (TETRAD_GOLDEN_DIR) + "/control-list-0.2.1.txt");
+        expect (golden.existsAsFile() && controlListText().replace ("\r", "") == golden.loadFileAsString().replace ("\r", ""), "the control list is exactly the one of 0.2.1 (58 controls, ids, names, ranges, defaults, menus, codes)");
+    }
+
+    // 2. The title fits between its ornament lines, in the drawn pixels, at several window sizes (80% to 200%).
+    {
+        const float w = widthOf ("TETRAD", titleFont());
+        expect (w > 60.0f && w <= titleRight - titleLeft, "title width " + juce::String (w, 1) + " fits the title area (" + juce::String (titleRight - titleLeft, 0) + ")");
+        std::cout << "title \"TETRAD\": " << juce::String (w, 1) << " of " << (titleRight - titleLeft) << " panel units" << std::endl;
+        for (int width : { TetradEditor::kMinWidth, 920, 1100, 1380, TetradEditor::kMaxWidth })
+        {
+            TetradProcessor proc; proc.prepareToPlay (48000.0, 512);
+            std::unique_ptr<TetradEditor> ed (dynamic_cast<TetradEditor*> (proc.createEditor()));
+            ed->setSize (width, TetradEditor::heightForWidth (width));
+            const float s = (float) width / TetradEditor::kWidth;
+            const auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.0f);
+            int inside = 0, spill = 0;
+            for (int y = (int) (10 * s); y < (int) (40 * s); ++y)
+            {
+                for (int x = (int) std::ceil (titleLeft * s); x < (int) (titleRight * s); ++x)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++inside;
+                for (int x = (int) std::ceil ((ornamentLeftEnd + 1.5f) * s); x < (int) ((titleLeft - 0.5f) * s); ++x)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+                for (int x = (int) std::ceil ((titleRight + 0.5f) * s); x < (int) ((ornamentRightStart - 1.5f) * s); ++x)
+                    if (img.getPixelAt (x, y).getBrightness() > 0.6f) ++spill;
+            }
+            expect (inside > 60 && spill == 0, "window " + juce::String (width) + " wide: title drawn inside its area (" + juce::String (inside) + " lit pixels inside, " + juce::String (spill) + " outside)");
+        }
+    }
+
+    // 3. Every text fits its place (measured with the panel's own fonts).
+    {
+        TetradProcessor proc; proc.prepareToPlay (48000.0, 512);
+        std::unique_ptr<TetradEditor> ed (dynamic_cast<TetradEditor*> (proc.createEditor()));
+        int tooWide = 0; float worstRatio = 0.0f; juce::String worst;
+        auto fits = [&] (const juce::String& what, float need, float room)
+        {
+            worstRatio = juce::jmax (worstRatio, need / room);
+            if (need > room) { ++tooWide; if (tooWide < 8) std::cout << "  too wide: " << what << " " << need << " > " << room << std::endl; }
+            if (need / room >= worstRatio) worst = what;
+        };
+        for (const auto& f : TetradPanel::frames())
+            fits ("frame title " + f.title, widthOf (f.title, font (11.0f, 2.0f)), f.area.getWidth() - (f.title.startsWith ("LFO") ? 24.0f : 36.0f));
+        auto choices = [&] (Choices& c, const juce::String& name)
+        {
+            for (const auto& it : c.getItems())
+            {
+                if (it.icon >= 0) continue;
+                const float tw = widthOf (it.label, font (c.getFontSize(), c.getSpacing()));
+                const float room = c.getKind() == Choices::Kind::List ? (float) c.getWidth() - 18.0f - 2.0f
+                                 : c.getKind() == Choices::Kind::Pill ? (float) it.area.getWidth() - 14.0f - 4.0f : (float) it.area.getWidth() - 7.0f;
+                fits (name + " " + it.label, tw, room);
+            }
+        };
+        for (auto& c : ed->controls())
+        {
+            if (auto* ch = dynamic_cast<Choices*> (c.control)) choices (*ch, c.paramId);
+            if (auto* b = dynamic_cast<juce::ComboBox*> (c.control))
+                for (int k = 0; k < b->getNumItems(); ++k)
+                    fits ("menu " + c.paramId + " " + b->getItemText (k), widthOf (b->getItemText (k), font (9.5f, 0.5f)), (float) b->getWidth() - TetradLookAndFeel::comboChevronRoom - 8.0f);
+        }
+        choices (ed->panel.viewChoices, "view");
+        // read-outs under each slider, and their small captions
+        for (double x = 0.0; x <= 1.0; x += 0.01) fits ("rate " + TetradParams::hzText (tetrad::sliderHz (x)), widthOf (TetradParams::hzText (tetrad::sliderHz (x)), font (13.0f, 0.4f)), 94.0f);
+        for (int k = 0; k < tetrad::kNumLengths; ++k) fits ("length " + juce::String (tetrad::kLengthNames[k]), widthOf (tetrad::kLengthNames[k], font (13.0f, 0.4f)), 94.0f);
+        for (const char* t : { "360\xc2\xb0", "\xc3\xb7" "32", "\xc3\x97" "32" }) fits (juce::String ("read-out ") + t, widthOf (juce::String::fromUTF8 (t), font (13.0f, 0.4f)), 94.0f);
+        for (const char* t : { "RATE", "LENGTH", "PHASE", "DIVIDE", "MULTIPLY" }) fits (juce::String ("caption ") + t, widthOf (t, font (10.0f, 1.2f)), 94.0f);
+        // row titles, output names and CC numbers, the left and right ends of the header and footer
+        for (const char* t : { "MOD FROM", "DEPTH", "RESET FROM" }) fits (juce::String ("row ") + t, widthOf (t, font (10.0f, 1.5f)), juce::String (t) == "DEPTH" ? 41.0f : 84.0f);
+        for (const char* t : { "SINE", "ASGN", "RECT", "OFF", "127", "94" }) fits (juce::String ("output ") + t, widthOf (t, font (9.5f, 0.4f)), 30.0f);
+        for (const char* t : { "CHANNEL", "RECT OUT" }) fits (juce::String ("row ") + t, widthOf (t, font (11.0f, 1.5f)), 96.0f);
+        fits ("NO TEMPO", widthOf ("NO TEMPO", font (10.0f, 1.2f)), 100.0f);
+        fits ("PARTICLEDOTS", 22.0f + widthOf ("PARTICLEDOTS", font (11.0f, 2.5f)), 280.0f);
+        fits ("VIEW", widthOf ("VIEW", font (11.0f, 1.5f)) , 738.0f - 640.0f);
+        fits ("footer", 22.0f + widthOf (juce::String::fromUTF8 ("PARTICLEDOTS \xc2\xb7 NOT AFFILIATED WITH ANY MODULE MAKER"), font (10.0f, 1.5f)) + 12.0f + widthOf ("V0.3.0", font (10.0f, 1.5f)), 898.0f);
+        fits ("Ex footnote", widthOf (juce::String::fromUTF8 ("shape: fold the sine \xc2\xb7 switch the asgn wave \xc2\xb7 rect width"), font (10.5f)), 296.0f);
+        fits ("Ex on/off", widthOf ("OFF", font (11.0f, 1.5f)), 60.0f);
+        for (const char* t : { "SINE", "ASGN", "SHAPE" }) fits (juce::String ("Ex ") + t, widthOf (t, font (10.0f, 1.0f)), 42.0f);
+        std::cout << "texts: widest against its room " << juce::String (100.0f * worstRatio, 0) << "% (" << worst << ")" << std::endl;
+        expect (tooWide == 0, "every text fits its place (" + juce::String (tooWide) + " too wide)");
+    }
+
+    // 4. The drawing cost: the 30-times-a-second update (every light and read-out drawn again at once, the worst case)
+    //    against drawing the whole panel every time.
+    for (int width : { 920, TetradEditor::kMaxWidth })
+    {
+        TetradProcessor proc; proc.prepareToPlay (48000.0, 512);
+        std::unique_ptr<TetradEditor> ed (dynamic_cast<TetradEditor*> (proc.createEditor()));
+        ed->setSize (width, TetradEditor::heightForWidth (width));
+        pump (proc, 0.3);
+        const float s = (float) width / TetradEditor::kWidth;
+        juce::Image img (juce::Image::ARGB, ed->getWidth(), ed->getHeight(), true);
+        juce::RectangleList<int> live;
+        for (auto* c : ed->panel.getChildren())
+            if (dynamic_cast<LightSpot*> (c) != nullptr || dynamic_cast<OutputSwitch*> (c) != nullptr)
+                live.add (c->getBounds().toFloat().transformedBy (juce::AffineTransform::scale (s)).getSmallestIntegerContainer());
+        double liveArea = 0.0; for (auto& r : live) liveArea += (double) r.getWidth() * r.getHeight();
+        juce::RectangleList<int> typical;                   // what one ordinary frame draws again (the last frame at the defaults)
+        for (auto& r : ed->panel.lightsLayer().lastFrameAreas)
+            typical.add (r.toFloat().transformedBy (juce::AffineTransform::scale (s)).getSmallestIntegerContainer());
+        auto timeIt = [&] (const juce::RectangleList<int>* clip, int n)
+        {
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            for (int i = 0; i < n; ++i)
+            {
+                juce::Graphics g (img);
+                if (clip != nullptr) g.reduceClipRegion (*clip);
+                ed->paintEntireComponent (g, true);
+            }
+            return (juce::Time::getMillisecondCounterHiRes() - t0) / n;
+        };
+        auto& bg = ed->panel.panelBackground();
+        bg.setBufferedToImage (false);
+        timeIt (nullptr, 3);
+        const double whole = timeIt (nullptr, 15);
+        bg.setBufferedToImage (true);
+        timeIt (&live, 3);
+        const double tickWorst = timeIt (&live, 40);
+        const double tickTypical = timeIt (&typical, 40);
+        std::cout << "drawing at " << width << " wide: whole panel every time " << juce::String (whole, 2) << " ms; live update, every light and read-out at once "
+                  << juce::String (tickWorst, 2) << " ms (" << juce::String (100.0 * liveArea / ((double) img.getWidth() * img.getHeight()), 1)
+                  << "% of the panel); an ordinary frame " << juce::String (tickTypical, 2) << " ms" << std::endl;
+        expect (tickWorst < 0.6 * whole, "window " + juce::String (width) + " wide: even with every light changing the live update (" + juce::String (tickWorst, 2) + " ms) is much lighter than drawing the whole panel (" + juce::String (whole, 2) + " ms)");
+        expect (tickTypical < 0.5 * whole, "window " + juce::String (width) + " wide: an ordinary frame (" + juce::String (tickTypical, 2) + " ms) is lighter than drawing the whole panel (" + juce::String (whole, 2) + " ms)");
+    }
+}
+
+
 int main (int argc, char** argv)
 {
-    juce::ScopedJuceInitialiser_GUI gui;
+    juce::ScopedJuceInitialiser_GUI gui0;
+    if (argc > 2 && juce::String (argv[1]) == "--write-control-list")
+    {
+        juce::File (argv[2]).replaceWithText (controlListText());
+        return 0;
+    }
+
     const juce::File outDir (argc > 1 ? juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]) : juce::File::getCurrentWorkingDirectory());
     outDir.createDirectory();
     const auto ids = allIds();
@@ -211,7 +372,7 @@ int main (int argc, char** argv)
 
         std::unique_ptr<TetradEditor> ed (dynamic_cast<TetradEditor*> (proc.createEditor()));
         expect (ed != nullptr, "editor opens");
-        expect (ed->getWidth() == 920 && ed->getHeight() == 560, "window size 920 x 560");
+        expect (ed->getWidth() == 920 && ed->getHeight() == 600, "window size 920 x 600");
 
         pump (proc, 0.3);
         snapshotTo (*ed, outDir.getChildFile ("tetrad-window-default.png"));
@@ -252,9 +413,9 @@ int main (int argc, char** argv)
         // Menu text as drawn.
         std::vector<juce::ComboBox*> boxes;
         for (auto& c : ed->controls()) if (auto* b = dynamic_cast<juce::ComboBox*> (c.control)) boxes.push_back (b);
-        expect (boxes.size() == 17 && boxes[0]->getText() == "channel 12" && boxes[1]->getText() == "Off", "menus read 'channel 12' and 'Off'");
-        expect (boxes[9]->getText() == "wave: main" && boxes[10]->getText() == "from: off" && boxes[16]->getText() == "from: off",
-                "Ex menus read 'wave: main' and 'from: off' (" + boxes[9]->getText() + ", " + boxes[10]->getText() + ")");
+        expect (boxes.size() == 17 && boxes[0]->getText() == "CHANNEL 12" && boxes[1]->getText() == "OFF", "menus read 'CHANNEL 12' and 'OFF'");
+        expect (boxes[9]->getText() == "WAVE: MAIN" && boxes[10]->getText() == "FROM: OFF" && boxes[16]->getText() == "FROM: OFF",
+                "Ex menus read 'WAVE: MAIN' and 'FROM: OFF' (" + boxes[9]->getText() + ", " + boxes[10]->getText() + ")");
         expect (ed->panel.exControlsDimmed(), "Ex off: its controls are dimmed");
         setParam (proc, "exOn", 1.0f);
         juce::MessageManager::getInstance()->runDispatchLoopUntil (30);
@@ -324,12 +485,12 @@ int main (int argc, char** argv)
         pump (proc, 0.5);
         double a0 = ed->panel.lightsLayer().areaDrawn; int f0 = ed->panel.lightsLayer().framesDrawn;
         pump (proc, 2.0);
-        const double slowShare = (ed->panel.lightsLayer().areaDrawn - a0) / juce::jmax (1, ed->panel.lightsLayer().framesDrawn - f0) / (920.0 * 560.0);
+        const double slowShare = (ed->panel.lightsLayer().areaDrawn - a0) / juce::jmax (1, ed->panel.lightsLayer().framesDrawn - f0) / (920.0 * 600.0);
         for (auto* x : proc.getParameters()) x->setValueNotifyingHost (x->getDefaultValue());
         pump (proc, 0.5);
         a0 = ed->panel.lightsLayer().areaDrawn; f0 = ed->panel.lightsLayer().framesDrawn;
         pump (proc, 3.0);
-        const double share = (ed->panel.lightsLayer().areaDrawn - a0) / juce::jmax (1, ed->panel.lightsLayer().framesDrawn - f0) / (920.0 * 560.0);
+        const double share = (ed->panel.lightsLayer().areaDrawn - a0) / juce::jmax (1, ed->panel.lightsLayer().framesDrawn - f0) / (920.0 * 600.0);
         std::cout << "window: " << juce::String (100.0 * share, 1) << "% of the panel drawn again per frame at the defaults, "
                   << juce::String (100.0 * slowShare, 1) << "% with all four at 0.01 Hz" << std::endl;
         expect (share > 0.002 && share < 0.20, "at the defaults the window draws only what moved (" + juce::String (100.0 * share, 1) + "% of the panel per frame)");
@@ -356,11 +517,11 @@ int main (int argc, char** argv)
         auto clamp = [&] (int w, int h)
         {
             juce::Rectangle<int> b (0, 0, w, h);
-            con->checkBounds (b, juce::Rectangle<int> (0, 0, 920, 560), juce::Rectangle<int> (0, 0, 4000, 3000), false, false, false, true);
+            con->checkBounds (b, juce::Rectangle<int> (0, 0, 920, 600), juce::Rectangle<int> (0, 0, 4000, 3000), false, false, false, true);
             return b;
         };
         auto big = clamp (3000, 3000), small = clamp (100, 100), mid = clamp (1200, 1200);
-        expect (big.getWidth() <= 1840 && big.getHeight() <= 1120 && small.getWidth() >= 736 && small.getHeight() >= 448
+        expect (big.getWidth() <= 1840 && big.getHeight() <= 1200 && small.getWidth() >= 736 && small.getHeight() >= 480
                 && std::fabs ((double) mid.getWidth() / mid.getHeight() - ratio) < 0.01 && std::fabs ((double) big.getWidth() / big.getHeight() - ratio) < 0.01,
                 "size limits 80% to 200% and the proportions stay locked");
 
@@ -582,6 +743,8 @@ int main (int argc, char** argv)
             expect (sameStream (stream (b), ref), "same MIDI stream with block size " + (b > 0 ? juce::String (b) : juce::String ("random")));
         expect (ref.size() > 1000, "the comparison stream is not empty");
     }
+
+    restyleChecks (outDir);
 
     if (failures == 0) std::cout << "preview checks: " << checks << " checks passed" << std::endl;
     else std::cout << "preview checks: " << failures << " of " << checks << " checks FAILED" << std::endl;

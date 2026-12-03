@@ -48,6 +48,7 @@ target_compile_definitions(Tetrad PUBLIC
 target_link_libraries(Tetrad
     PRIVATE
         tetrad_engine
+        TetradFonts
         juce::juce_audio_processors
         juce::juce_gui_basics
     PUBLIC
@@ -68,9 +69,10 @@ if(TETRAD_BUILD_PREVIEW)
         JUCE_MODAL_LOOPS_PERMITTED=1
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        TETRAD_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/preview"
     )
     target_link_libraries(TetradPreview
-        PRIVATE tetrad_engine juce::juce_audio_processors juce::juce_gui_basics
+        PRIVATE tetrad_engine TetradFonts juce::juce_audio_processors juce::juce_gui_basics
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 
     # What the open window costs, in a real window (the workflow builds the same file against 0.1.0 too, to compare).
@@ -85,7 +87,7 @@ if(TETRAD_BUILD_PREVIEW)
         JUCE_USE_CURL=0
     )
     target_link_libraries(TetradWindowCost
-        PRIVATE tetrad_engine juce::juce_audio_processors juce::juce_gui_basics
+        PRIVATE tetrad_engine TetradFonts juce::juce_audio_processors juce::juce_gui_basics
         PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
     target_compile_definitions(TetradWindowCost PRIVATE TETRAD_WINDOWCOST_VARIANTS=1)
 

@@ -8,7 +8,7 @@ if(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 endif()
 
-project(Tetrad VERSION 0.2.1 LANGUAGES C CXX)
+project(Tetrad VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -38,5 +38,13 @@ if(TETRAD_BUILD_PLUGIN)
         )
         FetchContent_MakeAvailable(JUCE)
     endif()
+    # The panel's fonts (built into the plugin so it looks and measures the same on every Mac and in the check).
+    juce_add_binary_data(TetradFonts
+        HEADER_NAME TtFontData.h
+        NAMESPACE   TetradFontData
+        SOURCES
+            plugin/Fonts/SpaceGrotesk-Regular.ttf
+            plugin/Fonts/Marcellus-Regular.ttf
+    )
     add_subdirectory(plugin)
 endif()

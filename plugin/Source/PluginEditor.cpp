@@ -1,40 +1,111 @@
 #include "PluginEditor.h"
 #include "Parameters.h"
+#include <TtFontData.h>
 
 #include <cmath>
 
 using namespace TetradStyle;
 
+// ================================================================================================ fonts and text
+
 namespace
 {
-    juce::Font font (float size) { return juce::Font (juce::FontOptions (size)); }
-    juce::String utf8 (const char* s) { return juce::String::fromUTF8 (s); }
-
-    void textAt (juce::Graphics& g, const juce::String& s, float x, float baseline, float size, juce::Colour c,
-                 juce::Justification j = juce::Justification::centredLeft, float width = 200.0f)
+    juce::Typeface::Ptr load (const char* data, int size)
     {
-        g.setColour (c);
-        g.setFont (font (size));
-        float left = x;
-        if (j == juce::Justification::centred) left = x - width * 0.5f;
-        else if (j == juce::Justification::centredRight) left = x - width;
-        g.drawText (s, juce::Rectangle<float> (left, baseline - size, width, size + 4.0f), j, false);
+        return juce::Typeface::createSystemTypefaceFor (data, (size_t) size);
+    }
+    struct Faces
+    {
+        juce::Typeface::Ptr regular = load (TetradFontData::SpaceGroteskRegular_ttf, TetradFontData::SpaceGroteskRegular_ttfSize);
+        juce::Typeface::Ptr title   = load (TetradFontData::MarcellusRegular_ttf, TetradFontData::MarcellusRegular_ttfSize);
+    };
+    Faces& faces() { static Faces f; return f; }
+
+    juce::Font make (juce::Typeface::Ptr face, float size, float spacing)
+    {
+        // If a font could not be read for any reason, fall back to the system font rather than draw nothing.
+        juce::FontOptions o = face != nullptr ? juce::FontOptions (face) : juce::FontOptions();
+        juce::Font f (o.withPointHeight (size));
+        if (spacing > 0.0f)
+            f = f.withExtraKerningFactor (spacing / f.getHeight());
+        return f;
+    }
+}
+
+juce::Font TetradStyle::font (float size, float spacing) { return make (faces().regular, size, spacing); }
+juce::Font TetradStyle::titleFont() { return make (faces().title, titleSize, 8.0f); }
+
+void TetradStyle::textIn (juce::Graphics& g, const juce::String& s, const juce::Font& f, float x, float y, juce::Colour c,
+                          juce::Justification just)
+{
+    g.setColour (c);
+    g.setFont (f);
+    const float asc = f.getAscent(), h = f.getHeight();
+    const float w = 600.0f;
+    juce::Rectangle<float> r;
+    if (just == juce::Justification::centredLeft)       r = { x, y - asc, w, h };
+    else if (just == juce::Justification::centredRight) r = { x - w, y - asc, w, h };
+    else                                                 r = { x - w * 0.5f, y - asc, w, h };
+    g.drawText (s, r, just, false);
+}
+
+float TetradStyle::widthOf (const juce::String& s, const juce::Font& f)
+{
+    juce::GlyphArrangement ga;
+    ga.addLineOfText (f, s, 0.0f, 0.0f);
+    return ga.getBoundingBox (0, -1, true).getWidth();
+}
+
+namespace
+{
+    juce::String utf8 (const char* s) { return juce::String::fromUTF8 (s); }
+    const char* kOutNames[3] = { "sine", "asgn", "rect" };
+    int outCc (int ch, int which) { return which == 0 ? tetrad::kSineCoarse[ch] : which == 1 ? tetrad::kAsgnCoarse[ch] : tetrad::kRectCc[ch]; }
+
+    const juce::Font& capsFont()  { static const juce::Font f = font (11.0f, 2.0f); return f; }
+
+    // A path with softly rounded corners through the given points.
+    juce::Path run (std::initializer_list<juce::Point<float>> pts)
+    {
+        juce::Path p;
+        std::vector<juce::Point<float>> v (pts);
+        p.startNewSubPath (v[0]);
+        for (size_t i = 1; i < v.size(); ++i) p.lineTo (v[i]);
+        return p.createPathWithRoundedCorners (4.0f);
+    }
+    void stroke (juce::Graphics& g, const juce::Path& p, float alpha = 1.0f)
+    {
+        g.setColour (gold.withAlpha (alpha));
+        g.strokePath (p, juce::PathStrokeType (0.9f));
+    }
+    void node (juce::Graphics& g, float x, float y)
+    {
+        g.setColour (panel);
+        g.fillEllipse (x - 2.6f, y - 2.6f, 5.2f, 5.2f);
+        g.setColour (gold);
+        g.drawEllipse (x - 2.6f, y - 2.6f, 5.2f, 5.2f, 0.9f);
+    }
+    void dot (juce::Graphics& g, float x, float y, float alpha = 1.0f)
+    {
+        g.setColour (gold.withAlpha (alpha));
+        g.fillEllipse (x - 2.0f, y - 2.0f, 4.0f, 4.0f);
     }
 
-    // A round light with a soft halo; level 0 to 1 decides how brightly it shines.
-    void drawLight (juce::Graphics& g, float cx, float cy, float core, const float halos[3], const float haloAlpha[3], double level)
+    // A lamp: lit = blue with a soft halo; off = a thin ring.
+    void drawLamp (juce::Graphics& g, float cx, float cy, bool lit, float r = 3.2f)
     {
-        const float lv = (float) juce::jlimit (0.0, 1.0, level);
-        for (int k = 0; k < 3; ++k)
-            if (halos[k] > 0.0f)
-            {
-                g.setColour (amber.withAlpha (haloAlpha[k] * lv));
-                g.fillEllipse (cx - halos[k], cy - halos[k], 2.0f * halos[k], 2.0f * halos[k]);
-            }
-        g.setColour (knobFill);
-        g.fillEllipse (cx - core, cy - core, 2.0f * core, 2.0f * core);
-        g.setColour (amber.withAlpha (lightAlpha (lv)));
-        g.fillEllipse (cx - core, cy - core, 2.0f * core, 2.0f * core);
+        if (lit)
+        {
+            g.setColour (lamp.withAlpha (0.22f));
+            g.fillEllipse (cx - r * 2.2f, cy - r * 2.2f, r * 4.4f, r * 4.4f);
+            g.setColour (lamp);
+            g.fillEllipse (cx - r, cy - r, r * 2.0f, r * 2.0f);
+        }
+        else
+        {
+            g.setColour (muted);
+            g.drawEllipse (cx - r + 0.3f, cy - r + 0.3f, r * 2.0f - 0.6f, r * 2.0f - 0.6f, 0.9f);
+        }
     }
 
     void drawWaveIcon (juce::Graphics& g, int wave, juce::Rectangle<float> r, juce::Colour c)
@@ -48,83 +119,104 @@ namespace
             { 4, 15, 11, 6, 18, 18, 24, 10, 30, 13 },
         };
         const auto& p = pts[(size_t) juce::jlimit (0, 5, wave)];
-        const float sx = r.getWidth() / 34.0f, sy = r.getHeight() / 24.0f;
+        const float sx = (r.getWidth() - 6.0f) / 34.0f, sy = (r.getHeight() - 4.0f) / 24.0f;
         juce::Path path;
-        path.startNewSubPath (r.getX() + p[0] * sx, r.getY() + p[1] * sy);
-        for (size_t k = 2; k + 1 < p.size(); k += 2) path.lineTo (r.getX() + p[k] * sx, r.getY() + p[k + 1] * sy);
+        path.startNewSubPath (r.getX() + 3.0f + p[0] * sx, r.getY() + 2.0f + p[1] * sy);
+        for (size_t k = 2; k + 1 < p.size(); k += 2) path.lineTo (r.getX() + 3.0f + p[k] * sx, r.getY() + 2.0f + p[k + 1] * sy);
         g.setColour (c);
-        g.strokePath (path, juce::PathStrokeType (1.4f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
+        g.strokePath (path, juce::PathStrokeType (1.3f, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
     }
 
-    const char* kOutNames[3] = { "sine", "asgn", "rect" };
-    int outCc (int ch, int which) { return which == 0 ? tetrad::kSineCoarse[ch] : which == 1 ? tetrad::kAsgnCoarse[ch] : tetrad::kRectCc[ch]; }
+    // A knob's gold range arc (7:30 round to 4:30) with a dot at each end.
+    void drawArc (juce::Graphics& g, float cx, float cy, float size, float alpha)
+    {
+        const float R = size * 0.5f, u = size / 62.0f;
+        juce::Path arc;
+        arc.addCentredArc (cx, cy, R, R, 0.0f, juce::degreesToRadians (-135.0f), juce::degreesToRadians (135.0f), true);
+        g.setColour (gold.withAlpha (alpha));
+        g.strokePath (arc, juce::PathStrokeType (0.9f));
+        const float d = R * 0.70710678f, dr = 1.8f * juce::jmax (1.0f, u * 1.4f);
+        g.fillEllipse (cx - d - dr, cy + d - dr, 2.0f * dr, 2.0f * dr);
+        g.fillEllipse (cx + d - dr, cy + d - dr, 2.0f * dr, 2.0f * dr);
+    }
 }
 
-// ================================================================================================
+// ================================================================================================ look
 TetradLookAndFeel::TetradLookAndFeel()
 {
-    setColour (juce::ComboBox::textColourId, text);
-    setColour (juce::ComboBox::arrowColourId, dim);
-    setColour (juce::PopupMenu::backgroundColourId, juce::Colour (0xff383836));
+    setColour (juce::PopupMenu::backgroundColourId, menu);
     setColour (juce::PopupMenu::textColourId, text);
-    setColour (juce::PopupMenu::highlightedBackgroundColourId, knobFill.brighter (0.25f));
-    setColour (juce::PopupMenu::highlightedTextColourId, bright);
-    setColour (juce::Label::textColourId, text);
-    setColour (juce::BubbleComponent::backgroundColourId, juce::Colour (0xff383836));
-    setColour (juce::BubbleComponent::outlineColourId, line);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, lampFill);
+    setColour (juce::PopupMenu::highlightedTextColourId, text);
+    setColour (juce::ComboBox::textColourId, text);
+    setColour (juce::ComboBox::backgroundColourId, panel);
+    setColour (juce::ComboBox::outlineColourId, gold);
+    setColour (juce::ComboBox::arrowColourId, gold);
+    setColour (juce::BubbleComponent::backgroundColourId, menu);
+    setColour (juce::BubbleComponent::outlineColourId, gold);
     setColour (juce::TooltipWindow::textColourId, text);
+    setColour (juce::Label::textColourId, text);
 }
 
 void TetradLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float start, float end, juce::Slider&)
 {
-    const float size = (float) juce::jmin (w, h) - 2.0f;
-    const auto centre = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h).getCentre();
-    const float r = size * 0.5f;
-    g.setColour (knobFill);
-    g.fillEllipse (centre.x - r, centre.y - r, size, size);
-    g.setColour (line);
-    g.drawEllipse (centre.x - r, centre.y - r, size, size, 1.0f);
-    const float angle = start + pos * (end - start);
-    const float len = r * 0.9f;
-    g.setColour (bright);
-    g.drawLine ({ centre, { centre.x + len * std::sin (angle), centre.y - len * std::cos (angle) } }, 1.6f);
+    const auto r = juce::Rectangle<float> ((float) x, (float) y, (float) w, (float) h);
+    const float u = juce::jmin (r.getWidth(), r.getHeight()) / 62.0f;     // one panel unit of the Anamnesis knob
+    const auto c = r.getCentre();
+    auto disc = [&] (float radius, juce::Colour fill, juce::Colour line, float lw)
+    {
+        g.setColour (fill);
+        g.fillEllipse (c.x - radius, c.y - radius, radius * 2.0f, radius * 2.0f);
+        g.setColour (line);
+        g.drawEllipse (c.x - radius, c.y - radius, radius * 2.0f, radius * 2.0f, lw);
+    };
+    disc (22.0f * u, skirt, skirtLine, 1.2f * u);
+    disc (16.0f * u, cap, capLine, 0.8f * u);
+    const float a = start + pos * (end - start);
+    const float sx = std::sin (a), sy = -std::cos (a);
+    juce::Path p;
+    p.startNewSubPath (c.x + 5.0f * u * sx, c.y + 5.0f * u * sy);
+    p.lineTo (c.x + 15.0f * u * sx, c.y + 15.0f * u * sy);
+    g.setColour (pointer);
+    g.strokePath (p, juce::PathStrokeType (2.0f * u, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void TetradLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w, int h, float pos, float, float, juce::Slider::SliderStyle, juce::Slider&)
 {
     const float cx = (float) x + (float) w * 0.5f;
-    g.setColour (track);
-    g.fillRoundedRectangle (cx - 2.0f, (float) y, 4.0f, (float) h, 2.0f);
-    g.setColour (text);
-    g.fillRoundedRectangle (cx - 17.0f, pos - 6.0f, 34.0f, 12.0f, 2.0f);
-    g.setColour (panel.withAlpha (0.6f));
-    g.fillRect (cx - 11.0f, pos - 0.5f, 22.0f, 1.0f);
+    g.setColour (gold);
+    g.fillRect (cx - 0.5f, (float) y + 6.0f, 1.0f, (float) h - 12.0f);
+    g.setColour (cap);
+    g.fillRoundedRectangle (cx - 15.0f, pos - 6.0f, 30.0f, 12.0f, 6.0f);
+    g.setColour (capLine);
+    g.drawRoundedRectangle (cx - 14.6f, pos - 5.6f, 29.2f, 11.2f, 5.6f, 0.8f);
+    g.setColour (pointer);
+    g.fillRect (cx - 8.0f, pos - 0.6f, 16.0f, 1.2f);
 }
 
-void TetradLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box)
+void TetradLookAndFeel::drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox&)
 {
-    auto b = juce::Rectangle<float> (0.5f, 0.5f, (float) w - 1.0f, (float) h - 1.0f);
-    g.setColour (panel);
-    g.fillRoundedRectangle (b, 3.0f);
-    g.setColour (box.isMouseOver() ? dim : line);
-    g.drawRoundedRectangle (b, 3.0f, 0.8f);
-    juce::Path arrow;
-    const float ax = (float) w - 10.0f, ay = (float) h * 0.5f;
-    arrow.startNewSubPath (ax - 4.0f, ay - 2.0f);
-    arrow.lineTo (ax, ay + 2.0f);
-    arrow.lineTo (ax + 4.0f, ay - 2.0f);
-    g.setColour (dim);
-    g.strokePath (arrow, juce::PathStrokeType (1.2f));
+    const auto r = juce::Rectangle<float> (0.0f, 0.0f, (float) w, (float) h).reduced (0.5f);
+    g.setColour (gold);
+    g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 0.8f);
+    juce::Path chevron;
+    const float cx = (float) w - 13.0f, cy = (float) h * 0.5f;
+    chevron.startNewSubPath (cx - 4.0f, cy - 2.5f);
+    chevron.lineTo (cx, cy + 2.5f);
+    chevron.lineTo (cx + 4.0f, cy - 2.5f);
+    g.strokePath (chevron, juce::PathStrokeType (0.9f));
 }
 
 void TetradLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
-    label.setBounds (3, 0, box.getWidth() - 16, box.getHeight());
+    label.setBorderSize (juce::BorderSize<int> (0));
+    label.setBounds (0, 0, box.getWidth() - (int) comboChevronRoom, box.getHeight());
+    label.setJustificationType (juce::Justification::centred);
     label.setFont (getComboBoxFont (box));
 }
 
-// ================================================================================================
-Choices::Choices (std::vector<Item> it, float size) : items (std::move (it)), fontSize (size)
+// ================================================================================================ choices
+Choices::Choices (std::vector<Item> it, Kind k, float size, float sp) : items (std::move (it)), kind (k), fontSize (size), spacing (sp)
 {
     juce::Rectangle<int> all;
     for (auto& i : items) all = all.isEmpty() ? i.area : all.getUnion (i.area);
@@ -155,37 +247,78 @@ void Choices::mouseDown (const juce::MouseEvent& e)
 
 void Choices::paint (juce::Graphics& g)
 {
+    const auto f = font (fontSize, spacing);
+    const auto b = getLocalBounds().toFloat();
+
+    if (kind == Kind::Pill || kind == Kind::Fill)
+    {
+        const auto r = b.reduced (0.5f);
+        g.setColour (gold);
+        g.drawRoundedRectangle (r, r.getHeight() * 0.5f, 0.7f);
+        for (int k = 1; k < (int) items.size(); ++k)
+            g.fillRect ((float) items[(size_t) k].area.getX() - 0.35f, r.getY() + 0.5f, 0.7f, r.getHeight() - 1.0f);
+    }
+
     for (int k = 0; k < (int) items.size(); ++k)
     {
         const auto& it = items[(size_t) k];
         const bool on = k == selected;
-        const auto r = it.area.toFloat().reduced (0.5f);
-        g.setColour (on ? knobFill : cardFill);
-        g.fillRoundedRectangle (r, 4.0f);
-        g.setColour (on ? amber : line);
-        g.drawRoundedRectangle (r, 4.0f, on ? 1.2f : 0.8f);
-        if (it.icon >= 0) drawWaveIcon (g, it.icon, it.area.toFloat(), on ? bright : text);
-        else
+        const auto a = it.area.toFloat();
+        const float cx = a.getCentreX(), cy = a.getCentreY();
+        switch (kind)
         {
-            g.setColour (on ? bright : text);
-            g.setFont (font (fontSize));
-            g.drawText (it.label, it.area, juce::Justification::centred, false);
+            case Kind::Pill:
+            {
+                textIn (g, it.label, f, cx, cy + 4.0f, on ? text : muted, juce::Justification::centred);
+                if (on) drawLamp (g, cx - widthOf (it.label, f) * 0.5f - 7.0f, cy, true, 2.2f);
+                break;
+            }
+            case Kind::Fill:
+            {
+                if (on)
+                {
+                    const auto s = a.reduced (1.5f, 2.0f);
+                    g.setColour (lampFill);
+                    g.fillRoundedRectangle (s, s.getHeight() * 0.5f);
+                    g.setColour (lamp);
+                    g.drawRoundedRectangle (s, s.getHeight() * 0.5f, 1.0f);
+                }
+                textIn (g, it.label, f, cx, cy + 4.0f, on ? text : muted, juce::Justification::centred);
+                break;
+            }
+            case Kind::List:
+            {
+                drawLamp (g, a.getX() + 9.0f, cy, on, on ? 3.2f : 3.0f);
+                textIn (g, it.label, f, a.getX() + 18.0f, cy + 4.0f, on ? text : muted, juce::Justification::centredLeft);
+                break;
+            }
+            case Kind::Icon:
+            {
+                const auto r = a.reduced (0.5f);
+                g.setColour (on ? lampFill : skirt);
+                g.fillRoundedRectangle (r, 9.0f);
+                g.setColour (on ? lamp : gold);
+                g.drawRoundedRectangle (r, 9.0f, on ? 1.1f : 0.8f);
+                drawWaveIcon (g, it.icon, a, on ? text : soft);
+                break;
+            }
         }
     }
 }
 
-// ================================================================================================
+// ================================================================================================ lights
 LightsLayer::LightsLayer (TetradProcessor& p) : proc (p)
 {
-    auto set = [this] (int kind, float core, std::initializer_list<float> halos, std::initializer_list<float> alphas)
+    auto set = [this] (int kind, float core, float ring, std::initializer_list<float> halos, std::initializer_list<float> alphas)
     {
         auto& sp = films[(size_t) kind];
         sp.core = core;
+        sp.ring = ring;
         int k = 0; for (float h : halos) sp.halos[k++] = h;
         k = 0; for (float a : alphas) sp.alphas[k++] = a;
     };
-    set (bigLight, 11.0f, { 26.0f, 20.0f, 14.0f }, { 0.10f, 0.20f, 0.40f });
-    set (outLight, 6.0f, { 13.0f, 9.0f, 0.0f }, { 0.15f, 0.30f, 0.0f });
+    set (bigLight, 11.0f, 14.2f, { 26.0f, 20.0f, 14.0f }, { 0.10f, 0.20f, 0.40f });
+    set (outLight, 6.0f, 8.4f, { 13.0f, 9.0f, 0.0f }, { 0.15f, 0.30f, 0.0f });
 }
 
 void LightsLayer::attach (juce::Component& parent, std::array<std::array<OutputSwitch, 3>, 4>& outputs)
@@ -197,30 +330,29 @@ void LightsLayer::attach (juce::Component& parent, std::array<std::array<OutputS
         parent.addAndMakeVisible (*spot);
     };
 
+    // The mode light: a lamp on MODE's title line (the patch redraws that bit of the line under it).
     add (modeLight, modeLightArea(), [this] (juce::Graphics& g)
     {
         g.fillAll (panel);
-        const auto o = modeLightArea().getPosition().toFloat();
-        const float halos[3] = { 9.0f, 0.0f, 0.0f }, alpha[3] = { 0.18f, 0.0f, 0.0f };
-        drawLight (g, 128.0f - o.x, 70.0f - o.y, 5.0f, halos, alpha, drawnBlink ? 0.05 : 1.0);
+        g.setColour (gold);
+        g.fillRect (0.0f, 7.05f, (float) modeLightArea().getWidth(), 0.9f);
+        drawLamp (g, 7.0f, 7.5f, ! drawnBlink, 3.0f);
     });
     add (tempoNote, tempoNoteArea(), [this] (juce::Graphics& g)
     {
         g.fillAll (panel);
-        const auto o = tempoNoteArea().getPosition().toFloat();
         if (drawnMissing)
-            textAt (g, "no tempo", 134.0f - o.x, 298.0f - o.y, 11.0f, amber, juce::Justification::centredRight, 80.0f);
+            textIn (g, "NO TEMPO", font (10.0f, 1.2f), (float) tempoNoteArea().getWidth() * 0.5f, 12.0f, text, juce::Justification::centred);
     });
     for (int ch = 0; ch < 4; ++ch)
     {
         add (channelLights[(size_t) ch], lightSpotArea (ch), [this, ch] (juce::Graphics& g) { paintChannelLight (g, ch); });
         add (readouts[(size_t) ch], readoutArea (ch), [this, ch] (juce::Graphics& g)
         {
-            g.fillAll (cardFill);
-            const auto o = readoutArea (ch).getPosition().toFloat();
-            const float cx = (float) colCentre (ch) - o.x;
-            textAt (g, drawnReadout[(size_t) ch], cx, 316.0f - o.y, 13.0f, bright, juce::Justification::centred, 98.0f);
-            textAt (g, drawnUnder[(size_t) ch], cx, 329.0f - o.y, 11.0f, dim, juce::Justification::centred, 98.0f);
+            g.fillAll (panel);
+            const float cx = (float) readoutArea (ch).getWidth() * 0.5f;
+            textIn (g, drawnReadout[(size_t) ch], font (13.0f, 0.4f), cx, 14.0f, text, juce::Justification::centred);
+            textIn (g, drawnUnder[(size_t) ch].toUpperCase(), font (10.0f, 1.2f), cx, 27.0f, muted, juce::Justification::centred);
         });
         for (int w = 0; w < 3; ++w)
         {
@@ -251,14 +383,16 @@ void LightsLayer::setWaves (bool shouldShowWaves)
 
 void LightsLayer::paintChannelLight (juce::Graphics& g, int ch)
 {
-    g.fillAll (cardFill);
+    g.fillAll (panel);
     const auto area = channelLights[(size_t) ch]->getBounds();
     if (waves)
     {
         const auto box = area.withZeroOrigin().toFloat().reduced (4.0f, 2.0f);
-        g.setColour (track);
+        g.setColour (skirt);
         g.fillRoundedRectangle (box, 4.0f);
-        g.setColour (line);
+        g.setColour (gold.withAlpha (0.7f));
+        g.drawRoundedRectangle (box.reduced (0.3f), 4.0f, 0.6f);
+        g.setColour (faint);
         g.fillRect (box.getX() + 3.0f, box.getCentreY() - 0.3f, box.getWidth() - 6.0f, 0.6f);
         for (int which = 1; which >= 0; --which)
         {
@@ -270,25 +404,24 @@ void LightsLayer::paintChannelLight (juce::Graphics& g, int ch)
                 const float y = box.getCentreY() - (box.getHeight() * 0.5f - 4.0f) * traces[(size_t) ch][(size_t) (k * 2 + which)];
                 if (k == 0) p.startNewSubPath (x, y); else p.lineTo (x, y);
             }
-            g.setColour (which == 0 ? amber : soft.withAlpha (0.75f));
-            g.strokePath (p, juce::PathStrokeType (which == 0 ? 1.4f : 1.1f));
+            g.setColour (which == 0 ? text : gold.withAlpha (0.9f));        // sine cream, asgn gold
+            g.strokePath (p, juce::PathStrokeType (which == 0 ? 1.3f : 1.0f));
         }
     }
     else
         drawFilm (g, bigLight, (float) (colCentre (ch) - area.getX()), (float) (kLightY - area.getY()), drawnLight[(size_t) ch]);
 }
 
-// The three output lights: brightness follows the value; a switched-off output shows an empty ring.
+// The three output lights: brightness follows the value; a switched-off output shows a dashed ring.
 void LightsLayer::paintOutput (juce::Graphics& g, int ch, int which)
 {
-    g.fillAll (cardFill);
+    g.fillAll (panel);
     const int code = drawnOut[(size_t) ch][(size_t) which];
     drawFilm (g, outLight, 14.0f, 14.0f, code >= 0 ? code : kOffFrame);
 }
 
-// One finished picture of a light (its whole patch of card colour with the light on it), at the window's pixel size.
-// Put together exactly as 0.2.0 drew a light each frame: the glow at the light's brightness, the dark disc, the amber
-// disc at its brightness curve, so the look is unchanged; it is just done once instead of every frame.
+// One finished picture of a light (its whole patch of black with the light on it), at the window's pixel size: the glow
+// at the light's brightness, the gold ring and dark disc, the blue disc at its brightness curve. Made once, copied each frame.
 juce::Image LightsLayer::makeFrame (Film& film, int frame, float scale, float reach)
 {
     const int px = juce::jmax (4, (int) std::ceil (2.0f * reach * scale));
@@ -307,21 +440,29 @@ juce::Image LightsLayer::makeFrame (Film& film, int frame, float scale, float re
             for (int k = 0; k < 3; ++k)
                 if (film.halos[k] > 0.0f)
                 {
-                    sg.setColour (amber.withAlpha (film.alphas[k]));
+                    sg.setColour (lamp.withAlpha (film.alphas[k]));
                     sg.fillEllipse (reach - film.halos[k], reach - film.halos[k], 2.0f * film.halos[k], 2.0f * film.halos[k]);
                 }
         });
-        film.base = make ([&] (juce::Graphics& sg) { sg.setColour (knobFill); sg.fillEllipse (reach - film.core, reach - film.core, 2.0f * film.core, 2.0f * film.core); });
-        film.lit  = make ([&] (juce::Graphics& sg) { sg.setColour (amber);    sg.fillEllipse (reach - film.core, reach - film.core, 2.0f * film.core, 2.0f * film.core); });
+        film.base = make ([&] (juce::Graphics& sg)
+        {
+            sg.setColour (gold.withAlpha (0.85f));
+            sg.drawEllipse (reach - film.ring, reach - film.ring, 2.0f * film.ring, 2.0f * film.ring, 0.8f);
+            sg.setColour (skirt);
+            sg.fillEllipse (reach - film.core, reach - film.core, 2.0f * film.core, 2.0f * film.core);
+            sg.setColour (skirtLine);
+            sg.drawEllipse (reach - film.core, reach - film.core, 2.0f * film.core, 2.0f * film.core, 0.9f);
+        });
+        film.lit = make ([&] (juce::Graphics& sg) { sg.setColour (lamp); sg.fillEllipse (reach - film.core, reach - film.core, 2.0f * film.core, 2.0f * film.core); });
     }
 
     juce::Image img (juce::Image::RGB, px, px, false);
     juce::Graphics sg (img);
-    sg.fillAll (cardFill);
+    sg.fillAll (panel);
     if (frame == kOffFrame)
     {
         sg.addTransform (juce::AffineTransform::scale (scale));
-        sg.setColour (line);
+        sg.setColour (muted);
         juce::Path ring;
         ring.addEllipse (reach - 6.0f, reach - 6.0f, 12.0f, 12.0f);
         juce::Path dashed;
@@ -453,31 +594,44 @@ void LightsLayer::updateRow (int row, bool force)
     ++framesDrawn;
 }
 
-// ================================================================================================
+// ================================================================================================ the panel
 namespace
 {
     std::vector<Choices::Item> modeItems()
     {
         std::vector<Choices::Item> v;
-        const char* names[4] = { "free", "phase", "divide", "multiply" };
-        for (int k = 0; k < 4; ++k) v.push_back ({ { 24, 82 + 28 * k, 110, 24 }, names[k] });
+        const char* names[4] = { "FREE", "PHASE", "DIVIDE", "MULTIPLY" };
+        for (int k = 0; k < 4; ++k) v.push_back ({ { 24, 66 + 26 * k, 100, 26 }, names[k] });
         return v;
     }
     std::vector<Choices::Item> waveItems()
     {
         std::vector<Choices::Item> v;
-        for (int k = 0; k < 6; ++k) v.push_back ({ { 24 + 38 * (k % 3), 220 + 28 * (k / 3), 34, 24 }, {}, k });
+        for (int k = 0; k < 6; ++k) v.push_back ({ { 24 + 34 * (k % 3), 286 + 32 * (k / 3), 32, 28 }, {}, k });
         return v;
     }
 }
 
+std::vector<TetradPanel::FrameInfo> TetradPanel::frames()
+{
+    std::vector<FrameInfo> f {
+        { { 14.5f, 52.5f, 124.0f, 130.0f }, "MODE" },
+        { { 14.5f, 192.5f, 124.0f, 70.0f }, "TEMPO" },
+        { { 14.5f, 272.5f, 124.0f, 92.0f }, "ASGN WAVE" },
+        { { 14.5f, 374.5f, 124.0f, 152.0f }, "MIDI OUT" } };
+    for (int ch = 0; ch < 4; ++ch)
+        f.push_back ({ { (float) kColX[ch] + 0.5f, kFrameTop, (float) kColW, kFrameBottom - kFrameTop }, "LFO " + TetradParams::channelLetter[ch] });
+    f.push_back ({ { 576.5f, 52.5f, 329.0f, 474.0f }, "TETRAD EX" });
+    return f;
+}
+
 TetradPanel::TetradPanel (TetradProcessor& p)
-    : viewChoices ({ { { 24, 412, 54, 24 }, "lights" }, { { 80, 412, 54, 24 }, "waves" } }, 12.0f),
+    : viewChoices ({ { { 746, 14, 76, 22 }, "LIGHTS" }, { { 822, 14, 76, 22 }, "WAVES" } }, Choices::Kind::Pill),
       proc (p), lights (p),
-      modeChoices (modeItems(), 12.0f),
-      waveChoices (waveItems(), 12.0f),
-      tempoChoices ({ { { 24, 304, 54, 24 }, "Hz" }, { { 80, 304, 54, 24 }, "Logic" } }, 12.0f),
-      rectOutChoices ({ { { 24, 358, 34, 24 }, "CC" }, { { 62, 358, 34, 24 }, "note" }, { { 100, 358, 34, 24 }, "both" } }, 11.0f)
+      modeChoices (modeItems(), Choices::Kind::List),
+      waveChoices (waveItems(), Choices::Kind::Icon),
+      tempoChoices ({ { { 25, 206, 50, 22 }, "HZ" }, { { 75, 206, 50, 22 }, "LOGIC" } }, Choices::Kind::Fill),
+      rectOutChoices ({ { { 25, 464, 33, 22 }, "CC" }, { { 58, 464, 34, 22 }, "NOTE" }, { { 92, 464, 33, 22 }, "BOTH" } }, Choices::Kind::Fill, 9.5f, 0.3f)
 {
     setLookAndFeel (&lnf);
     setOpaque (true);
@@ -506,6 +660,8 @@ TetradPanel::TetradPanel (TetradProcessor& p)
         k.setName (name);
         addAndMakeVisible (k);
     };
+    // The menus show the same words as before, in capitals.
+    auto upper = [] (juce::StringArray a) { for (auto& s : a) s = s.toUpperCase(); return a; };
 
     for (int ch = 0; ch < 4; ++ch)
     {
@@ -521,12 +677,12 @@ TetradPanel::TetradPanel (TetradProcessor& p)
         depthAtt[c] = std::make_unique<SliderAttachment> (vts, TetradParams::modDepth[ch], depthKnobs[c]);
 
         auto& mf = modFromBoxes[c];
-        mf.addItemList (TetradParams::modFromNames (ch), 1);
+        mf.addItemList (upper (TetradParams::modFromNames (ch)), 1);
         addAndMakeVisible (mf);
         modFromAtt[c] = std::make_unique<ComboAttachment> (vts, TetradParams::modFrom[ch], mf);
 
         auto& rf = resetFromBoxes[c];
-        rf.addItemList (TetradParams::resetFromNames (ch), 1);
+        rf.addItemList (upper (TetradParams::resetFromNames (ch)), 1);
         addAndMakeVisible (rf);
         resetFromAtt[c] = std::make_unique<ComboAttachment> (vts, TetradParams::resetFrom[ch], rf);
 
@@ -552,27 +708,28 @@ TetradPanel::TetradPanel (TetradProcessor& p)
         shapeAtt[c] = std::make_unique<SliderAttachment> (vts, TetradParams::shapeAmount[ch], shapeKnobs[c]);
 
         auto& wb = exWaveBoxes[c];
-        const char* shortWaves[7] = { "main", "triangle", "saw down", "saw up", "trapezoid", "step rnd", "smooth rnd" };   // room for the Mac's wider font
+        const char* shortWaves[7] = { "main", "triangle", "saw down", "saw up", "trapezoid", "step rnd", "smooth rnd" };
         for (int k = 0; k < TetradParams::exWaveNames.size(); ++k)
-            wb.addItem (juce::String ("wave: ") + shortWaves[k], k + 1);
+            wb.addItem ((juce::String ("wave: ") + shortWaves[k]).toUpperCase(), k + 1);
         addAndMakeVisible (wb);
         exWaveAtt[c] = std::make_unique<ComboAttachment> (vts, TetradParams::exWave[ch], wb);
 
         auto& sf = shapeFromBoxes[c];
         const auto names = TetradParams::modFromNames (ch);
         for (int k = 0; k < names.size(); ++k)
-            sf.addItem ("from: " + (k < 2 ? names[k].toLowerCase() : names[k]), k + 1);
+            sf.addItem (("from: " + (k < 2 ? names[k].toLowerCase() : names[k])).toUpperCase(), k + 1);
         addAndMakeVisible (sf);
         shapeFromAtt[c] = std::make_unique<ComboAttachment> (vts, TetradParams::shapeFrom[ch], sf);
 
         const int top = exRowTop (ch);
         shapeTargetChoices[c] = std::make_unique<Choices> (std::vector<Choices::Item> {
-            { { 778, top + 48, 35, 18 }, "fold" }, { { 815, top + 48, 35, 18 }, "wave" }, { { 852, top + 48, 34, 18 }, "width" } }, 11.0f);
+            { { 762, top + 70, 45, 22 }, "FOLD" }, { { 807, top + 70, 46, 22 }, "WAVE" }, { { 853, top + 70, 45, 22 }, "WIDTH" } },
+            Choices::Kind::Fill, 10.0f, 1.0f);
         shapeTargetChoices[c]->setTitle (TetradParams::channelLetter[ch] + " shape target");
         attachChoices (*shapeTargetChoices[c], TetradParams::shapeTarget[ch]);
     }
 
-    for (int n = 1; n <= 16; ++n) channelBox.addItem ("channel " + juce::String (n), n);
+    for (int n = 1; n <= 16; ++n) channelBox.addItem ("CHANNEL " + juce::String (n), n);
     addAndMakeVisible (channelBox);
     channelAtt = std::make_unique<ComboAttachment> (vts, TetradParams::outChannel, channelBox);
 
@@ -582,6 +739,8 @@ TetradPanel::TetradPanel (TetradProcessor& p)
     exSwitchAtt = std::make_unique<ButtonAttachment> (vts, TetradParams::exOn, exSwitch);
     exLookAtt = std::make_unique<juce::ParameterAttachment> (*vts.getParameter (TetradParams::exOn), [this] (float v) { setExLook (v >= 0.5f); }, nullptr);
     exLookAtt->sendInitialUpdate();
+    modeLookAtt = std::make_unique<juce::ParameterAttachment> (*vts.getParameter (TetradParams::mode), [this] (float v) { background.setMode (juce::roundToInt (v)); }, nullptr);
+    modeLookAtt->sendInitialUpdate();
 
     // Lights | Waves: one or the other; the choice is kept in the saved state.
     viewChoices.onChoose = [this] (int k) { proc.getValueTreeState().state.setProperty (wavesViewProperty, k == 1, nullptr); };
@@ -602,7 +761,7 @@ void TetradPanel::setExLook (bool on)
 {
     // While Ex is off its controls stay usable (set them up first, then switch on) but are dimmed.
     background.setExOn (on);
-    const float a = on ? 1.0f : 0.45f;
+    const float a = on ? 1.0f : dimAlpha;
     for (int ch = 0; ch < 4; ++ch)
     {
         const auto c = (size_t) ch;
@@ -665,19 +824,20 @@ std::vector<TetradPanel::ControlInfo> TetradPanel::controls()
 void ExSwitch::paintButton (juce::Graphics& g, bool over, bool)
 {
     const bool on = getToggleState();
-    const auto b = getLocalBounds().toFloat();
-    g.setColour (knobFill);
+    const auto b = getLocalBounds().toFloat().reduced (0.5f);
+    g.setColour (on ? lampFill : skirt);
     g.fillRoundedRectangle (b, b.getHeight() * 0.5f);
-    if (over) { g.setColour (line); g.drawRoundedRectangle (b.reduced (0.5f), b.getHeight() * 0.5f, 0.8f); }
-    const float d = b.getHeight() - 6.0f;
-    const float x = on ? b.getRight() - 3.0f - d : b.getX() + 3.0f;
+    g.setColour (on ? lamp : (over ? goldText : gold));
+    g.drawRoundedRectangle (b, b.getHeight() * 0.5f, 0.9f);
+    const float d = b.getHeight() - 5.0f;
+    const float x = on ? b.getRight() - 2.5f - d : b.getX() + 2.5f;
     if (on)
     {
-        g.setColour (amber.withAlpha (0.25f));
-        g.fillEllipse (x - 3.0f, b.getY(), d + 6.0f, d + 6.0f);
+        g.setColour (lamp.withAlpha (0.22f));
+        g.fillEllipse (x - 3.0f, b.getY() - 0.5f, d + 6.0f, d + 6.0f);
     }
-    g.setColour (on ? amber : dim);
-    g.fillEllipse (x, b.getY() + 3.0f, d, d);
+    g.setColour (on ? lamp : muted);
+    g.fillEllipse (x, b.getY() + 2.5f, d, d);
 }
 
 void PanelBackground::setOutputOn (int ch, int which, bool on)
@@ -686,77 +846,128 @@ void PanelBackground::setOutputOn (int ch, int which, bool on)
     if (o != on) { o = on; repaint (outLabelArea (ch, which)); }
 }
 
+void PanelBackground::setMode (int m)
+{
+    if (m == mode) return;
+    const bool wasFree = mode == 0;
+    mode = m;
+    if (wasFree != (m == 0)) repaint (modeLaneArea());
+}
+
 void PanelBackground::paint (juce::Graphics& g)
 {
     ++timesDrawn;
     g.fillAll (panel);
 
-    // Header
-    textAt (g, "Tetrad", 20.0f, 40.0f, 24.0f, bright, juce::Justification::centredLeft, 200.0f);
-    textAt (g, utf8 ("four linked LFOs \xe2\x86\x92 MIDI CC"), 900.0f, 38.0f, 13.0f, dim, juce::Justification::centredRight, 300.0f);
-    g.setColour (line);
-    g.fillRect (20.0f, 52.0f, 880.0f, 0.8f);
+    // Header: the title between two ornament lines, PARTICLEDOTS, and the label of the view switch
+    textIn (g, "TETRAD", titleFont(), 460.0f, titleBaseline, goldText, juce::Justification::centred);
+    g.setColour (gold);
+    g.fillRect (285.0f, 24.6f, ornamentLeftEnd - 285.0f, 0.8f);
+    g.fillRect (ornamentRightStart, 24.6f, 635.0f - ornamentRightStart, 0.8f);
+    g.fillEllipse (283.2f, 23.2f, 3.6f, 3.6f);
+    g.fillEllipse (633.2f, 23.2f, 3.6f, 3.6f);
+    textIn (g, "PARTICLEDOTS", font (11.0f, 2.5f), 22.0f, 29.0f, muted, juce::Justification::centredLeft);
+    textIn (g, "VIEW", font (11.0f, 1.5f), 738.0f, 29.0f, goldText, juce::Justification::centredRight);
 
-    // Left strip labels
-    textAt (g, "mode", 24.0f, 78.0f, 12.0f, dim);
-    textAt (g, "asgn wave", 24.0f, 216.0f, 12.0f, dim);
-    textAt (g, "tempo", 24.0f, 300.0f, 12.0f, dim);
-    textAt (g, "rect out", 24.0f, 354.0f, 12.0f, dim);
-    textAt (g, "view", 24.0f, 408.0f, 12.0f, dim);
-    textAt (g, "MIDI out", 24.0f, 464.0f, 12.0f, dim);
+    // Section frames, each with its title set into the top line
+    for (const auto& f : TetradPanel::frames())
+    {
+        const auto& a = f.area;
+        g.setColour (gold);
+        g.drawRoundedRectangle (a.getX(), a.getY(), a.getWidth(), a.getHeight(), 10.0f, 0.9f);
+        const float tw = widthOf (f.title, capsFont());
+        const bool centred = f.title.startsWith ("LFO");
+        const float tx = centred ? a.getX() + a.getWidth() * 0.5f - tw * 0.5f : a.getX() + 18.0f;
+        g.setColour (panel);
+        g.fillRect (tx - 6.0f, a.getY() - 5.0f, tw + 12.0f, 10.0f);
+        textIn (g, f.title, capsFont(), tx, a.getY() + 4.0f, goldText, juce::Justification::centredLeft);
+    }
 
-    // The four channel columns
+    // Left strip: row titles
+    textIn (g, "CHANNEL", font (11.0f, 1.5f), 26.0f, 401.0f, goldText, juce::Justification::centredLeft);
+    textIn (g, "RECT OUT", font (11.0f, 1.5f), 26.0f, 457.0f, goldText, juce::Justification::centredLeft);
+
+    // The four channels: slider scale, row titles, depth knob arcs, the name and CC number under each output light
+    const auto rowFont = font (10.0f, 1.5f);
     for (int ch = 0; ch < 4; ++ch)
     {
-        const float x = (float) kColX[ch], cx = (float) colCentre (ch);
-        g.setColour (cardFill);
-        g.fillRoundedRectangle (x, (float) kColTop, (float) kColW, (float) kColH, 6.0f);
-        textAt (g, TetradParams::channelLetter[ch], cx, 90.0f, 16.0f, bright, juce::Justification::centred, 40.0f);
-        g.setColour (line);
+        const float x0 = (float) kColX[ch], cx = (float) colCentre (ch);
+        g.setColour (gold.withAlpha (0.7f));
         for (int k = 0; k < 5; ++k)
         {
-            const float y = 152.0f + 35.0f * (float) k;
-            g.fillRect (cx - (k % 2 == 0 ? 20.0f : 18.0f), y - 0.4f, k % 2 == 0 ? 8.0f : 6.0f, 0.8f);
+            const float y = 136.0f + 35.0f * (float) k;
+            g.fillRect (cx - 20.0f, y - 0.4f, k % 2 == 0 ? 8.0f : 6.0f, 0.8f);
         }
-        textAt (g, "mod from", x + 7.0f, 348.0f, 11.0f, dim);
-        textAt (g, "depth", x + 44.0f, 398.0f, 11.0f, dim);
-        textAt (g, "reset from", x + 7.0f, 424.0f, 11.0f, dim);
+        textIn (g, "MOD FROM", rowFont, x0 + 10.0f, 334.0f, goldText, juce::Justification::centredLeft);
+        textIn (g, "DEPTH", rowFont, x0 + 10.0f, 396.0f, goldText, juce::Justification::centredLeft);
+        textIn (g, "RESET FROM", rowFont, x0 + 10.0f, 430.0f, goldText, juce::Justification::centredLeft);
+        drawArc (g, x0 + 70.0f, 392.0f, (float) kDepthKnobSize, 1.0f);
 
-        // Under each output light: its name (or "off") and its CC number.
         for (int w = 0; w < 3; ++w)
         {
             const bool on = outOn[(size_t) ch][(size_t) w];
             const float ox = (float) outX (ch, w);
-            textAt (g, on ? juce::String (kOutNames[w]) : juce::String ("off"), ox, 495.0f, 11.0f, on ? soft : line, juce::Justification::centred, 30.0f);
-            textAt (g, juce::String (outCc (ch, w)), ox, 508.0f, 11.0f, on ? dim : line, juce::Justification::centred, 30.0f);
+            textIn (g, on ? juce::String (kOutNames[w]).toUpperCase() : juce::String ("OFF"), font (9.5f, 0.4f), ox, 505.0f, on ? soft : faint, juce::Justification::centred);
+            textIn (g, juce::String (outCc (ch, w)), font (9.5f, 0.3f), ox, 517.0f, on ? muted : faint, juce::Justification::centred);
+        }
+    }
+    // Tetrad Ex: its labels, knob arcs and separators (the controls are real components on top). Dimmed while Ex is off.
+    const float exA = exOn ? 1.0f : dimAlpha;
+    textIn (g, exOn ? "ON" : "OFF", font (11.0f, 1.5f), 842.0f, 77.0f, exOn ? lampText : muted, juce::Justification::centredRight);
+    for (int ch = 0; ch < 4; ++ch)
+    {
+        const float T = (float) exRowTop (ch);
+        if (ch > 0)
+        {
+            g.setColour (gold.withAlpha (0.35f * (exOn ? 1.0f : 0.6f)));
+            g.fillRect (590.0f, T - 4.3f, 302.0f, 0.6f);
+        }
+        textIn (g, TetradParams::channelLetter[ch], font (14.0f), 596.0f, T + 38.0f, exOn ? goldText : muted.withAlpha (exA), juce::Justification::centredLeft);
+        const char* names[3] = { "SINE", "ASGN", "SHAPE" };
+        for (int k = 0; k < 3; ++k)
+        {
+            drawArc (g, (float) kExKnobX[k], T + 34.0f, (float) kExKnobSize, exA);
+            textIn (g, names[k], font (10.0f, 1.0f), (float) kExKnobX[k], T + 70.0f, exOn ? text : faint, juce::Justification::centred);
+        }
+    }
+    textIn (g, utf8 ("shape: fold the sine \xc2\xb7 switch the asgn wave \xc2\xb7 rect width"), font (10.5f), 741.0f, 516.0f, exOn ? muted : faint, juce::Justification::centred);
+
+    // Flow line 1: every channel's outputs (and Tetrad Ex, which shapes them) run to MIDI OUT.
+    {
+        const float lane = 540.0f, bottom = kFrameBottom;
+        const float xs3 = (float) colCentre (3), exx = 740.0f, midx = 76.5f;
+        stroke (g, run ({ { exx, bottom }, { exx, lane }, { xs3, lane } }), exOn ? 1.0f : 0.28f);
+        stroke (g, run ({ { xs3, lane }, { midx, lane }, { midx, bottom } }));
+        for (int ch = 0; ch < 4; ++ch)
+        {
+            const float x = (float) colCentre (ch);
+            stroke (g, run ({ { x, bottom }, { x, lane } }));
+            node (g, x, bottom);
+            dot (g, x, lane);
+        }
+        node (g, exx, bottom);
+        node (g, midx, bottom);
+    }
+
+    // Flow line 2: MODE leads A, which B, C and D follow in phase, divide and multiply mode (faint in free mode).
+    {
+        const float a = mode != 0 ? 1.0f : 0.28f, top = 43.5f;
+        const float first = (float) kColX[0] + 84.0f, last = (float) kColX[3] + 84.0f;
+        stroke (g, run ({ { 100.0f, 52.5f }, { 100.0f, top }, { first, top } }), a);
+        stroke (g, run ({ { first, top }, { last, top } }), a);
+        node (g, 100.0f, 52.5f);
+        for (int ch = 0; ch < 4; ++ch)
+        {
+            const float x = (float) kColX[ch] + 84.0f;
+            stroke (g, run ({ { x, top }, { x, 52.5f } }), a);
+            node (g, x, 52.5f);
+            dot (g, x, top, a);
         }
     }
 
-    // Tetrad Ex: its card and labels (the controls are real components on top). Dimmed while Ex is off.
-    const juce::Rectangle<float> card (608.5f, 62.5f, 291.0f, 447.0f);
-    g.setColour (exFill);
-    g.fillRoundedRectangle (card, 6.0f);
-    g.setColour (knobFill);
-    g.drawRoundedRectangle (card, 6.0f, 0.8f);
-    textAt (g, "Tetrad Ex", 622.0f, 88.0f, 15.0f, exOn ? bright : soft);
-    textAt (g, exOn ? "on" : "off", 840.0f, 86.0f, 11.0f, exOn ? amber : dim, juce::Justification::centredRight, 40.0f);
-    const auto labels = exOn ? text : line;
-    for (int ch = 0; ch < 4; ++ch)
-    {
-        const float top = (float) exRowTop (ch);
-        textAt (g, TetradParams::channelLetter[ch], 624.0f, top + 22.0f, 14.0f, exOn ? bright : dim);
-        const char* names[3] = { "sine", "asgn", "shape" };
-        for (int k = 0; k < 3; ++k)
-            textAt (g, names[k], (float) kExKnobX[k], top + 54.0f, 11.0f, labels, juce::Justification::centred, 40.0f);
-    }
-    textAt (g, utf8 ("shape: fold the sine \xc2\xb7 switch the asgn wave \xc2\xb7 rect width"), 754.0f, 494.0f, 11.0f, exOn ? dim : line,
-            juce::Justification::centred, 280.0f);
-
     // Footer
-    g.setColour (line);
-    g.fillRect (20.0f, 522.0f, 880.0f, 0.8f);
-    textAt (g, utf8 ("particledots \xc2\xb7 not affiliated with any module maker"), 20.0f, 546.0f, 12.0f, dim, juce::Justification::centredLeft, 400.0f);
-    textAt (g, "v" + juce::String (JucePlugin_VersionString), 880.0f, 546.0f, 12.0f, dim, juce::Justification::centredRight, 100.0f);
+    textIn (g, utf8 ("PARTICLEDOTS \xc2\xb7 NOT AFFILIATED WITH ANY MODULE MAKER"), font (10.0f, 1.5f), 22.0f, 586.0f, faint, juce::Justification::centredLeft);
+    textIn (g, "V" + juce::String (JucePlugin_VersionString), font (10.0f, 1.5f), 898.0f, 586.0f, muted, juce::Justification::centredRight);
 }
 
 void TetradPanel::resized()
@@ -766,22 +977,23 @@ void TetradPanel::resized()
     {
         const auto c = (size_t) ch;
         const int x = kColX[ch], cx = colCentre (ch);
-        sliders[c].setBounds (cx - 20, 146, 40, 152);
-        modFromBoxes[c].setBounds (x + 7, 352, 90, 20);
-        depthKnobs[c].setBounds (x + 15, 381, 24, 24);
-        resetFromBoxes[c].setBounds (x + 7, 428, 90, 20);
+        sliders[c].setBounds (cx - 20, 130, 40, 142);
+        modFromBoxes[c].setBounds (x + 6, 340, 88, 22);
+        depthKnobs[c].setBounds (x + 70 - kDepthKnobSize / 2, 392 - kDepthKnobSize / 2, kDepthKnobSize, kDepthKnobSize);
+        resetFromBoxes[c].setBounds (x + 6, 436, 88, 22);
         for (int w = 0; w < 3; ++w)
             outSwitches[c][(size_t) w].setBounds (outX (ch, w) - 14, kOutY - 14, 28, 28);
 
         const int top = exRowTop (ch);
-        sineLevelKnobs[c].setBounds (kExKnobX[0] - 13, top + 13, 26, 26);
-        asgnLevelKnobs[c].setBounds (kExKnobX[1] - 13, top + 13, 26, 26);
-        shapeKnobs[c].setBounds (kExKnobX[2] - 13, top + 13, 26, 26);
-        exWaveBoxes[c].setBounds (778, top + 4, 108, 18);
-        shapeFromBoxes[c].setBounds (778, top + 26, 108, 18);
+        const int h = kExKnobSize / 2;
+        sineLevelKnobs[c].setBounds (kExKnobX[0] - h, top + 34 - h, kExKnobSize, kExKnobSize);
+        asgnLevelKnobs[c].setBounds (kExKnobX[1] - h, top + 34 - h, kExKnobSize, kExKnobSize);
+        shapeKnobs[c].setBounds (kExKnobX[2] - h, top + 34 - h, kExKnobSize, kExKnobSize);
+        exWaveBoxes[c].setBounds (762, top + 14, 136, 22);
+        shapeFromBoxes[c].setBounds (762, top + 42, 136, 22);
     }
-    channelBox.setBounds (24, 468, 110, 24);
-    exSwitch.setBounds (846, 72, 40, 20);
+    channelBox.setBounds (25, 408, 100, 22);
+    exSwitch.setBounds (850, 66, 40, 20);
 }
 
 // ================================================================================================

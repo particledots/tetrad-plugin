@@ -1,0 +1,59 @@
+0|mode|Mode|0..3|def 0|steps 4|Free,Phase,Divide,Multiply,|1
+1|asgnWave|Asgn wave|0..5|def 0|steps 6|Triangle,Saw down,Saw up,Trapezoid,Step random,Smooth random,|1
+2|tempoFollow|Follow Logic tempo|0..1|def 0|steps 2|Off,On,|1
+3|rectOut|Rect out|0..2|def 0|steps 3|CC,Note,Both,|1
+4|outChannel|MIDI out channel|1..16|def 12|steps 16|1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,|1
+5|slider1|A slider|0..1|def 0.514679|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+6|modFrom1|A mod from|0..7|def 0|steps 8|Off,Mod wheel,B sine,B asgn,C sine,C asgn,D sine,D asgn,|1
+7|modDepth1|A mod depth|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+8|resetFrom1|A reset from|0..4|def 0|steps 5|Off,Notes,B rect,C rect,D rect,|1
+9|sineOn1|A sine on|0..1|def 1|steps 2|Off,On,|1
+10|asgnOn1|A asgn on|0..1|def 1|steps 2|Off,On,|1
+11|rectOn1|A rect on|0..1|def 1|steps 2|Off,On,|1
+12|slider2|B slider|0..1|def 0.25|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+13|modFrom2|B mod from|0..7|def 0|steps 8|Off,Mod wheel,A sine,A asgn,C sine,C asgn,D sine,D asgn,|1
+14|modDepth2|B mod depth|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+15|resetFrom2|B reset from|0..4|def 0|steps 5|Off,Notes,A rect,C rect,D rect,|1
+16|sineOn2|B sine on|0..1|def 1|steps 2|Off,On,|1
+17|asgnOn2|B asgn on|0..1|def 1|steps 2|Off,On,|1
+18|rectOn2|B rect on|0..1|def 1|steps 2|Off,On,|1
+19|slider3|C slider|0..1|def 0.5|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+20|modFrom3|C mod from|0..7|def 0|steps 8|Off,Mod wheel,A sine,A asgn,B sine,B asgn,D sine,D asgn,|1
+21|modDepth3|C mod depth|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+22|resetFrom3|C reset from|0..4|def 0|steps 5|Off,Notes,A rect,B rect,D rect,|1
+23|sineOn3|C sine on|0..1|def 1|steps 2|Off,On,|1
+24|asgnOn3|C asgn on|0..1|def 1|steps 2|Off,On,|1
+25|rectOn3|C rect on|0..1|def 1|steps 2|Off,On,|1
+26|slider4|D slider|0..1|def 0.75|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+27|modFrom4|D mod from|0..7|def 0|steps 8|Off,Mod wheel,A sine,A asgn,B sine,B asgn,C sine,C asgn,|1
+28|modDepth4|D mod depth|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+29|resetFrom4|D reset from|0..4|def 0|steps 5|Off,Notes,A rect,B rect,C rect,|1
+30|sineOn4|D sine on|0..1|def 1|steps 2|Off,On,|1
+31|asgnOn4|D asgn on|0..1|def 1|steps 2|Off,On,|1
+32|rectOn4|D rect on|0..1|def 1|steps 2|Off,On,|1
+33|exOn|Ex on|0..1|def 0|steps 2|Off,On,|1
+34|sineLevel1|A sine level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+35|asgnLevel1|A asgn level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+36|exWave1|A Ex wave|0..6|def 0|steps 7|Main,Triangle,Saw down,Saw up,Trapezoid,Step random,Smooth random,|1
+37|shapeAmount1|A shape amount|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+38|shapeFrom1|A shape from|0..7|def 0|steps 8|Off,Mod wheel,B sine,B asgn,C sine,C asgn,D sine,D asgn,|1
+39|shapeTarget1|A shape target|0..2|def 0|steps 3|Fold,Wave,Width,|1
+40|sineLevel2|B sine level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+41|asgnLevel2|B asgn level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+42|exWave2|B Ex wave|0..6|def 0|steps 7|Main,Triangle,Saw down,Saw up,Trapezoid,Step random,Smooth random,|1
+43|shapeAmount2|B shape amount|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+44|shapeFrom2|B shape from|0..7|def 0|steps 8|Off,Mod wheel,A sine,A asgn,C sine,C asgn,D sine,D asgn,|1
+45|shapeTarget2|B shape target|0..2|def 0|steps 3|Fold,Wave,Width,|1
+46|sineLevel3|C sine level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+47|asgnLevel3|C asgn level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+48|exWave3|C Ex wave|0..6|def 0|steps 7|Main,Triangle,Saw down,Saw up,Trapezoid,Step random,Smooth random,|1
+49|shapeAmount3|C shape amount|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+50|shapeFrom3|C shape from|0..7|def 0|steps 8|Off,Mod wheel,A sine,A asgn,B sine,B asgn,D sine,D asgn,|1
+51|shapeTarget3|C shape target|0..2|def 0|steps 3|Fold,Wave,Width,|1
+52|sineLevel4|D sine level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+53|asgnLevel4|D asgn level|0..1|def 1|steps 2147483647|0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,0%,|1
+54|exWave4|D Ex wave|0..6|def 0|steps 7|Main,Triangle,Saw down,Saw up,Trapezoid,Step random,Smooth random,|1
+55|shapeAmount4|D shape amount|-1..1|def 0|steps 2147483647|-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,-100%,|1
+56|shapeFrom4|D shape from|0..7|def 0|steps 8|Off,Mod wheel,A sine,A asgn,B sine,B asgn,C sine,C asgn,|1
+57|shapeTarget4|D shape target|0..2|def 0|steps 3|Fold,Wave,Width,|1
+codes: Pdot Ttrd; count 58
