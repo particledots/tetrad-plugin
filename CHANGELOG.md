@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (2026-12-02): restyle, tested in Logic on the Intel Mac only
+
+- The panel is restyled in the "gold sections" look (black panel, gold frames with titles in the top line, cream knob
+  caps, blue lamps). Cosmetic only: same controls, ids, ranges, plugin and manufacturer codes; saved projects load.
+- Includes 0.2.1 (lights drawn as finished pictures, opaque patches).
+- New checks in the build: control list identical to 0.2.1, title fit in drawn pixels at five window sizes, text fit with
+  the real fonts, live update lighter than drawing the whole panel (ordinary frame about a quarter of the whole panel).
+- Open-window CPU: not claimed to change. GitHub's Mac measured 9.9% open for 0.3.0 against 9.6% for 0.2.0.
+- Tested 2026-12-02 on the Intel Mac (macOS 12.7.8, Logic Pro 10.7.8): looks right, resizes, all controls work, no
+  issues. Not yet tested on the M4 Mac mini. The mapper is unchanged (0.1.0).
+
 ## 0.2.0 (milestone 2, 2026-11-23): tested in Logic on the M4 Mac mini and the Intel Mac
 
 - Tetrad Ex is live with the reserved ids: on switch; per channel sine level, asgn level, own asgn wave or Main,

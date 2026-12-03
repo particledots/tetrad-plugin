@@ -6,6 +6,13 @@ out as smooth MIDI CC. Inspired by the XAOC Devices Batumi II quad LFO and its P
 called Tetrad Ex). All code is our own, written from the manual's description of the controls; it is not a port or
 copy of anything, contains no XAOC code or artwork, and is not affiliated with XAOC Devices.
 
+Look (0.3.0, 2026-12-02): the panel was restyled in the particledots "gold sections" look: black panel, gold hairline
+frames with their titles set into the top line, cream knob caps in gold range arcs, blue lamps as the only colour.
+Cosmetic only: no control was renamed, moved, re-ranged or removed (checked against a control list from 0.2.1), the
+plugin and manufacturer codes are unchanged, and saved projects load as before. 0.3.0 also contains 0.2.1 (lights
+drawn as finished pictures). **Tested in Logic on the Intel Mac (macOS 12.7.8, Logic Pro 10.7.8) on 2026-12-02: works,
+no issues seen. Not yet tested on the M4 Mac mini.**
+
 Status: **version 0.2.0 (milestone 2: Tetrad Ex live, on top of milestone 1) tested in Logic on 2026-11-23 and
 working on both test Macs: the M4 Mac mini (macOS Tahoe, Logic Pro 11.2.2) and the Intel Mac (macOS 12.7.8, Logic Pro
 10.7.8).** Milestone 1 (0.1.0, the four channels, every mode and output, the mapper) passed on both Macs on 2026-11-22.
